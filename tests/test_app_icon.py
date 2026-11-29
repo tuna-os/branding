@@ -1,0 +1,58 @@
+import hashlib
+import struct
+import unittest
+from pathlib import Path
+from xml.etree import ElementTree
+
+ROOT = Path(__file__).resolve().parents[1]
+ICON = ROOT / "app-icon"
+SIZES = (16, 22, 24, 32, 48, 64, 96, 128, 192, 256, 512)
+
+
+class AppIconTests(unittest.TestCase):
+    def test_every_file_matches_its_digest(self):
+        listed = {}
+        for line in (ICON / "SHA256SUMS").read_text().splitlines():
+            digest, name = line.split("  ", 1)
+            listed[name] = digest
+        found = {
+            str(p.relative_to(ICON))
+            for p in ICON.rglob("*")
+            if p.is_file() and p.name != "SHA256SUMS"
+        }
+        self.assertEqual(set(listed), found)
+        for name, digest in listed.items():
+            self.assertEqual(hashlib.sha256((ICON / name).read_bytes()).hexdigest(), digest, name)
+
+    def test_svgs_have_a_viewbox_and_no_external_reference(self):
+        for name, box in (("fish.svg", "0 0 128 128"), ("fish-symbolic.svg", "0 0 16 16")):
+            root = ElementTree.parse(ICON / name).getroot()
+            self.assertEqual(root.get("viewBox"), box, name)
+            text = (ICON / name).read_text()
+            for bad in ("http://", "https://", "<image", "<script", "<text"):
+                if bad == "http://":
+                    text = text.replace("http://www.w3.org/", "")
+                self.assertNotIn(bad, text, name)
+
+    def test_png_sizes(self):
+        for size in SIZES:
+            data = (ICON / f"png/fish-{size}.png").read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II", data[16:24]), (size, size))
+
+    def test_ico_and_icns_headers(self):
+        ico = (ICON / "fish.ico").read_bytes()
+        self.assertEqual(ico[:4], b"\x00\x00\x01\x00")
+        self.assertGreaterEqual(struct.unpack("<H", ico[4:6])[0], 6)
+        self.assertEqual((ICON / "fish.icns").read_bytes()[:4], b"icns")
+
+    def test_licences_ship_with_the_assets(self):
+        third = ICON / "third-party"
+        self.assertIn(
+            "Apache License", (third / "LICENSE-noto-emoji-images-Apache-2.0").read_text()
+        )
+        self.assertIn("SIL Open Font License", (third / "OFL-noto-emoji-font-1.1").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
