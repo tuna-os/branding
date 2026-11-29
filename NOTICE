@@ -25,3 +25,13 @@ Wordmark lettering
 
 The arrangement of these parts into TunaOS marks is CC-BY-4.0 (see LICENSE),
 to the extent the upstream licenses permit.
+
+Application icon (app-icon/)
+  app-icon/fish.svg and the PNG, ICO and ICNS files made from it are the
+  Noto Emoji fish, U+1F41F (https://github.com/googlefonts/noto-emoji,
+  2D/svg/emoji_u1f41f.svg). Copyright Google LLC. Licensed under the Apache
+  License, Version 2.0. The licence text is in
+  app-icon/third-party/LICENSE-noto-emoji-images-Apache-2.0.
+  app-icon/fish-symbolic.svg is the outline of the same glyph in the Noto
+  Emoji font. Copyright Google LLC. Licensed under the SIL Open Font License,
+  Version 1.1. The licence text is in app-icon/third-party/OFL-noto-emoji-font-1.1.
