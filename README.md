@@ -70,7 +70,7 @@ Emoji fish (U+1F41F). The files are in `app-icon/`.
 |---|---|
 | `fish.svg` | Colour icon. Install it as `<app-id>.svg` in `hicolor/scalable/apps`. |
 | `fish-symbolic.svg` | One-colour outline for panels. Install it as `<app-id>-symbolic.svg` in `hicolor/symbolic/apps`. |
-| `png/fish-N.png` | N is 16, 22, 24, 32, 48, 64, 96, 128, 256 or 512. Install each as `<app-id>.png` in `hicolor/NxN/apps`. |
+| `png/fish-N.png` | N is 16, 22, 24, 32, 48, 64, 96, 128, 192, 256 or 512. Install each as `<app-id>.png` in `hicolor/NxN/apps`. |
 | `fish.ico`, `fish.icns` | Windows and macOS packages. |
 
 The icon is decoration. The name of the application is its accessible name, so

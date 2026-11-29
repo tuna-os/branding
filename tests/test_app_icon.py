@@ -6,7 +6,7 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 ICON = ROOT / "app-icon"
-SIZES = (16, 22, 24, 32, 48, 64, 96, 128, 256, 512)
+SIZES = (16, 22, 24, 32, 48, 64, 96, 128, 192, 256, 512)
 
 
 class AppIconTests(unittest.TestCase):

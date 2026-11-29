@@ -18,7 +18,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-SIZES = (16, 22, 24, 32, 48, 64, 96, 128, 256, 512)
+SIZES = (16, 22, 24, 32, 48, 64, 96, 128, 192, 256, 512)
 ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 FISH = 0x1F41F
 OUT = Path(__file__).resolve().parents[1] / "app-icon"
