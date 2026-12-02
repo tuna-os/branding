@@ -4,6 +4,8 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree
 
+from test_branding import svg_allowlist_problems
+
 ROOT = Path(__file__).resolve().parents[1]
 ICON = ROOT / "app-icon"
 SIZES = (16, 22, 24, 32, 48, 64, 96, 128, 192, 256, 512)
@@ -33,6 +35,16 @@ class AppIconTests(unittest.TestCase):
                 if bad == "http://":
                     text = text.replace("http://www.w3.org/", "")
                 self.assertNotIn(bad, text, name)
+
+    def test_svgs_use_only_allowlisted_svg(self):
+        # The rules for marks/ and wordmarks/. The list of strings above does
+        # not find a <style> element, a DOCTYPE, an event handler, an element
+        # name with a prefix, or a URL that has no "http".
+        svgs = sorted(ICON.rglob("*.svg"))
+        self.assertTrue(svgs)
+        for path in svgs:
+            with self.subTest(svg=path.relative_to(ICON).as_posix()):
+                self.assertEqual(svg_allowlist_problems(path.read_bytes()), [])
 
     def test_png_sizes(self):
         for size in SIZES:
