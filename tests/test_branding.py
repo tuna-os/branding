@@ -92,6 +92,11 @@ def svg_allowlist_problems(data):
             for match in re.finditer(r"url\(", value, re.IGNORECASE):
                 if not value.startswith("#", match.end()):
                     problems.append(f"attribute {attribute!r} has a url() that is not #id")
+            # A reference to "#id" loads nothing. Each other reference can load a file.
+            if attribute in ("href", XLINK_HREF) and not value.startswith("#"):
+                problems.append(f"attribute {attribute!r} is not a #id reference")
+            if attribute.rpartition("}")[2].lower().startswith("on"):
+                problems.append(f"attribute {attribute!r} is an event handler")
     return problems
 
 
@@ -161,6 +166,21 @@ UNSAFE_SVG_SAMPLES = {
     "xml:base": (
         _svg('<use xml:base="https://example.invalid/a.svg" href="#x"/>'),
         "base' is not in the allowlist",
+    ),
+    # Other tests refuse the next three samples in marks/ and wordmarks/. The
+    # function refuses them too, so that it is the full rule set for an SVG in
+    # a different directory.
+    "event handler": (
+        _svg('<path onload="alert(1)"/>'),
+        "is an event handler",
+    ),
+    "protocol-relative reference": (
+        _svg('<use href="//example.invalid/a.svg#x"/>'),
+        "is not a #id reference",
+    ),
+    "relative xlink reference": (
+        _svg('<use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="other.svg#x"/>'),
+        "is not a #id reference",
     ),
 }
 
