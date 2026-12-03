@@ -1,13 +1,16 @@
 # AGENTS.md — agent guide for tuna-os/branding
 
-The TunaOS identity: lettermark wordmarks (`wordmarks/`) and Noto emoji marks
-(`marks/`). This repo is **source assets plus a contract**, not an
-application: the SVGs are the product, and `branding-manifest.json` is what
-lets consumers trust a copy.
+The TunaOS identity: lettermark wordmarks (`wordmarks/`), Noto emoji marks
+(`marks/`) and the installer application icon (`app-icon/`). This repo is
+**source assets plus a contract**, not an application: the SVGs are the
+product, and `branding-manifest.json` is what lets consumers trust a copy.
 
-The files are copies. `scripts/branding/make-lettermarks.py` in tuna-os/tunaOS
-generates them and is the source of truth. Change the generator there, then
-copy the output here. Sources and licenses are in [`NOTICE`](NOTICE).
+The files in `marks/` and `wordmarks/` are copies.
+`scripts/branding/make-lettermarks.py` in tuna-os/tunaOS generates them and is
+the source of truth. Change the generator there, then copy the output here.
+`app-icon/` is the exception: it is built here, see
+[Application icon](#application-icon). Sources and licenses are in
+[`NOTICE`](NOTICE).
 
 Human-facing docs: [`README.md`](README.md) (the two kinds of mark, usage
 rules and manifest checks), [`CONTRIBUTING.md`](CONTRIBUTING.md).
@@ -65,6 +68,24 @@ Two other workflows also gate pull requests, see
 `actions-security.yml` (`actions.lock` verify + zizmor, every PR) and
 `ste.yml` (Prose: STE lint of `README.md` and `CONTRIBUTING.md` on Markdown
 changes, `.ste-budget` is `0`, so a docs-only PR can go red).
+
+## Application icon
+
+`app-icon/` holds the Noto Emoji fish that every installer uses as its
+application icon (README.md, "Application icon"). It has its own contract,
+separate from `branding-manifest.json`:
+
+- `scripts/make_app_icon.py --svg <emoji_u1f41f.svg> --font <NotoEmoji[wght].ttf>`
+  writes `fish.svg`, `fish-symbolic.svg`, `png/`, `fish.ico` and `fish.icns`,
+  then rewrites `app-icon/SHA256SUMS` over every file there (including
+  `third-party/`). It needs fontTools, Pillow and `rsvg-convert`. You get the
+  two inputs from googlefonts/noto-emoji; this repository does not keep them.
+- `tests/test_app_icon.py` needs `SHA256SUMS` to list every file under
+  `app-icon/` and nothing else, with matching digests. It applies the same SVG
+  allowlist as `marks/` and `wordmarks/` (`svg_allowlist_problems` in
+  `tests/test_branding.py`) and checks the PNG sizes and ICO/ICNS headers.
+- `scripts/branding_manifest.py update` does not touch `app-icon/`, and
+  `check_upstream.py` does not compare it with tunaOS.
 
 ## Upstream check
 
