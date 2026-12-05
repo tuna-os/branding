@@ -84,6 +84,12 @@ separate from `branding-manifest.json`:
   `app-icon/` and nothing else, with matching digests. It applies the same SVG
   allowlist as `marks/` and `wordmarks/` (`svg_allowlist_problems` in
   `tests/test_branding.py`) and checks the PNG sizes and ICO/ICNS headers.
+- `fish.svg` and `marks/tunaos.svg` are one artwork from two sources
+  (noto-emoji and the tunaOS generator). In
+  `test_colour_icon_is_the_master_mark`, the canonical digest of `fish.svg`
+  must equal `canonical_assets["marks/tunaos.svg"]`. Consumers verify an
+  installed `fish.svg` with `branding_manifest.py verify marks/tunaos.svg=COPY`.
+  A resync or rebuild that changes one copy must change the other in the same PR.
 - `scripts/branding_manifest.py update` does not touch `app-icon/`, and
   `check_upstream.py` does not compare it with tunaOS.
 

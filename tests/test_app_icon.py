@@ -1,4 +1,6 @@
 import hashlib
+import importlib.util
+import json
 import struct
 import unittest
 from pathlib import Path
@@ -9,6 +11,12 @@ from test_branding import svg_allowlist_problems
 ROOT = Path(__file__).resolve().parents[1]
 ICON = ROOT / "app-icon"
 SIZES = (16, 22, 24, 32, 48, 64, 96, 128, 192, 256, 512)
+
+_spec = importlib.util.spec_from_file_location(
+    "branding_manifest", ROOT / "scripts" / "branding_manifest.py"
+)
+manifest_tool = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(manifest_tool)
 
 
 class AppIconTests(unittest.TestCase):
@@ -57,6 +65,17 @@ class AppIconTests(unittest.TestCase):
         self.assertEqual(ico[:4], b"\x00\x00\x01\x00")
         self.assertGreaterEqual(struct.unpack("<H", ico[4:6])[0], 6)
         self.assertEqual((ICON / "fish.icns").read_bytes()[:4], b"icns")
+
+    def test_colour_icon_is_the_master_mark(self):
+        # fish.svg comes from noto-emoji, marks/tunaos.svg from the tunaOS
+        # generator. Consumers verify an installed fish.svg copy with
+        # `branding_manifest.py verify marks/tunaos.svg=COPY` (README.md,
+        # "Application icon"), so the two must stay one artwork (#140).
+        manifest = json.loads((ROOT / "branding-manifest.json").read_text())
+        self.assertEqual(
+            manifest_tool.canonical_digest(ICON / "fish.svg"),
+            manifest["canonical_assets"]["marks/tunaos.svg"],
+        )
 
     def test_licences_ship_with_the_assets(self):
         third = ICON / "third-party"
