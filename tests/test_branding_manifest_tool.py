@@ -132,6 +132,53 @@ class VerifyTests(unittest.TestCase):
             self.assertEqual(tool.main(["verify", "--manifest", str(MANIFEST_PATH), good, bad]), 1)
 
 
+    def test_cli_rejects_a_pair_without_asset_or_file(self):
+        for pair in ("marks/tunaos.svg", "=file.svg", "marks/tunaos.svg="):
+            with self.subTest(pair=pair):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as raised:
+                        tool.main(["verify", "--manifest", str(MANIFEST_PATH), pair])
+                self.assertEqual(raised.exception.code, 2)
+
+
+class UpdateCommandTests(unittest.TestCase):
+    """`update` rewrites the manifest of the checkout named by --root."""
+
+    SVG = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">'
+        '<rect width="1" height="1"/></svg>'
+    )
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for directory in tool.ASSET_DIRS:
+            (self.root / directory).mkdir()
+            (self.root / directory / "a.svg").write_text(self.SVG, encoding="utf-8")
+        (self.root / tool.MANIFEST_NAME).write_text(
+            '{"schema_version": 1, "assets": {}, "canonical_assets": {}}\n', encoding="utf-8"
+        )
+
+    def update(self):
+        self.assertEqual(tool.main(["update", "--root", str(self.root)]), 0)
+        return json.loads((self.root / tool.MANIFEST_NAME).read_text(encoding="utf-8"))
+
+    def test_update_writes_a_digest_for_every_asset(self):
+        manifest = self.update()
+        names = {"marks/a.svg", "wordmarks/a.svg"}
+        self.assertEqual(set(manifest["assets"]), names)
+        self.assertEqual(set(manifest["canonical_assets"]), names)
+        self.assertEqual(manifest["schema_version"], 1)
+
+    def test_update_follows_a_changed_asset(self):
+        before = self.update()["assets"]["marks/a.svg"]
+        (self.root / "marks" / "a.svg").write_text(
+            self.SVG.replace('width="1"', 'width="2"'), encoding="utf-8"
+        )
+        self.assertNotEqual(self.update()["assets"]["marks/a.svg"], before)
+
+
 class ManifestIsCurrentTests(unittest.TestCase):
     def test_canonical_assets_name_every_asset(self):
         manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))

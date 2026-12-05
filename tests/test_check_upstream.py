@@ -3,6 +3,7 @@ import importlib.util
 import io
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,6 +64,25 @@ class CheckUpstreamTests(unittest.TestCase):
         problems = tool.check(self.upstream, self.root)
         self.assertEqual(len(problems), 1)
         self.assertTrue(problems[0].startswith("extra: wordmarks/orphan.svg"))
+
+    def test_extra_copy_when_a_single_file_source_is_gone(self):
+        (self.upstream / PIXMAPS / "tunaos.svg").unlink()
+        problems = tool.check(self.upstream, self.root)
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith("extra: marks/tunaos.svg"))
+
+    def test_main_exits_zero_when_in_sync(self):
+        # main() checks against the real repository, so stand in for check().
+        out = io.StringIO()
+        err = io.StringIO()
+        with (
+            mock.patch.object(tool, "check", return_value=[]),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            self.assertEqual(tool.main([str(self.upstream)]), 0)
+        self.assertEqual(err.getvalue(), "")
+        self.assertNotEqual(out.getvalue(), "")
 
     def test_main_exit_codes(self):
         out = contextlib.redirect_stdout(io.StringIO())
