@@ -17,6 +17,7 @@
     "marks/stingray.svg": "sha256:bc91e1988a176a096f511827c6a73e0aa51d180e244136beeb4cae0655bf26be",
     "marks/tunaos.svg": "sha256:793fa28adce395c580b3e5e28aad5639b76675ac00f3e6fa74a390d5953d3dce",
     "marks/wahoo.svg": "sha256:8ce52add3528406cec2fbf228442b44f8b5ce650d60b5beae3b7735fe74f6ad1",
+    "marks/wolffish.svg": "sha256:259305f4e9026ce888094e9452f43855df13334a46edfa69a4c7054c961345ae",
     "marks/yellowfin.svg": "sha256:d053344ff541559a2842ed5005df2c23af481ff2f3092f487081f6dbe275b84f",
     "wordmarks/albacore-dark.svg": "sha256:57996868b018ced53ef7172723c68c1591da2518c332df68ecfd8326e18d0b7e",
     "wordmarks/albacore.svg": "sha256:d494f18fd17759b23a5136511627642a0c85e8f0040dab60039d57a43931e2d2",
@@ -48,6 +49,8 @@
     "wordmarks/tunaos.svg": "sha256:896773af0c5b3b6aedfc1d5bf74326ba6c6ccb49c8f17909877ec5a8e6cbe45a",
     "wordmarks/wahoo-dark.svg": "sha256:89f4006afdc43e0663cc06b68cfc162c04b5bbdf677de856d6e898b5b7f7ae71",
     "wordmarks/wahoo.svg": "sha256:b263d70e2289881a51e8b007bc9512a1d702de8e290809833952778dba9e0ba0",
+    "wordmarks/wolffish-dark.svg": "sha256:ac5211d9c6b8647cad7e8eee3766cd0f203ccecf085db46bf37ba18e7aa13f11",
+    "wordmarks/wolffish.svg": "sha256:133cbc16a17e56c2417ae2783a083755a568f3a98e0ef837d460feb5172049ab",
     "wordmarks/yellowfin-dark.svg": "sha256:840b9ebb168b0c3d55603fe583cf6a75182673e1572a3467d8f9bd175c30ee9d",
     "wordmarks/yellowfin.svg": "sha256:82832079cd88345ba375b16e55c5a60c2f4c53fa4832663ff9b8442b735f8469"
   },
@@ -67,6 +70,7 @@
     "marks/stingray.svg": "sha256:ea6c380e0a1b4af641b891ee0eaf8fd26c5085dea4c973444fc36ff3f0281d7e",
     "marks/tunaos.svg": "sha256:ea6c380e0a1b4af641b891ee0eaf8fd26c5085dea4c973444fc36ff3f0281d7e",
     "marks/wahoo.svg": "sha256:f7945d9e47ee92d6c5c67bcd7f62c2e389907ac93a15115dd31ee8c04c83a542",
+    "marks/wolffish.svg": "sha256:823323770ff7c483f3c8fec4784b47c3378a7b0255addb1ec2718e75ba9a0114",
     "marks/yellowfin.svg": "sha256:e38bac03d7c02fb30fa08c6c5e293529ddbab2de208a884736ef1f3c20e1f367",
     "wordmarks/albacore-dark.svg": "sha256:ff5a1c40dfd0cfa7b1179c3a013c79192db6178cf161b2539353816bf21c1e28",
     "wordmarks/albacore.svg": "sha256:dc08235737baa20dc2047f980068f040fa2a1f33fa1efd1b9a805853b9d4c751",
@@ -98,6 +102,8 @@
     "wordmarks/tunaos.svg": "sha256:205bc7f84b686a2c8cb1e9208225a2a1d52aeaa8a23940a4d66cafe7a1828d80",
     "wordmarks/wahoo-dark.svg": "sha256:f6384de7c8ad178c9c2b3b45710a01b5f45cb10bfcea38c1ff36d40f2c89a539",
     "wordmarks/wahoo.svg": "sha256:92355edd0ff241fa0f191d53002144e30d20b0437f2d4b1696826a0a60d867e7",
+    "wordmarks/wolffish-dark.svg": "sha256:7a81a94839c94ffe9804b9efea77c805f960da9f94bba9a94525b33b81c0c7b7",
+    "wordmarks/wolffish.svg": "sha256:2a96a06b568df26c986169eba23c6b074bf920c6e62448709c4b447c888e3a38",
     "wordmarks/yellowfin-dark.svg": "sha256:5ed7af03834e52532ca529bc6d9d9e7ea6eaefecb20bd2f2f8cd783c8cf6a07c",
     "wordmarks/yellowfin.svg": "sha256:c272bdcbde4118388ee2158d4e8db9a7b9c95ebdbf2b3396f4c39a11fe6b7d9e"
   }
