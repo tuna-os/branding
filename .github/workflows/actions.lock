@@ -9,6 +9,9 @@ workflows:
     '.github/workflows/ci.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
+    '.github/workflows/coverage-gate.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-python@v7.1.0'
     '.github/workflows/drop-bot-review-requests.yml': []
     '.github/workflows/ste.yml': []
     '.github/workflows/upstream-sync.yml':
