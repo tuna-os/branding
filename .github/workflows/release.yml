@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing SemVer tag to publish (e.g. v0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Package and publish branding release
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Validate tag and branding contract
+        env:
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          python3 scripts/package_release.py --validate-tag "$RELEASE_TAG"
+          python3 -m unittest discover -s tests -v
+
+      - name: Build release archive and checksum
+        env:
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          export SOURCE_DATE_EPOCH
+          python3 scripts/package_release.py --tag "$RELEASE_TAG" --output-dir dist
+          (cd dist && sha256sum --check --strict "tunaos-branding-${RELEASE_TAG}.tar.gz.sha256")
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          archive="dist/tunaos-branding-${RELEASE_TAG}.tar.gz"
+          checksum="${archive}.sha256"
+          prerelease_flag=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            prerelease_flag=(--prerelease)
+          fi
+          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --draft \
+              --verify-tag \
+              "${prerelease_flag[@]}" \
+              --title "TunaOS Branding ${RELEASE_TAG}" \
+              --generate-notes \
+              "$archive" "$checksum"
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          else
+            gh release upload "$RELEASE_TAG" "$archive" "$checksum" --clobber --repo "$GITHUB_REPOSITORY"
+          fi
