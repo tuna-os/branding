@@ -117,9 +117,11 @@ These are contract, not taste — the marks are consumed offline:
 These files get **copied** into consumers, not
 submoduled. The known consumer is
 [`tuna-os/fisherman:data/images/`](https://github.com/tuna-os/fisherman/tree/main/data/images/).
-Consumers pin a commit or release and verify their copies against the manifest,
-so a digest that disagrees with the file is a supply-chain break for them, not
-just a red test here.
+Consumers pin an independent SemVer release tag (`v0.1.0`, `v0.2.0`) and the
+tarball SHA-256 digest published by `.github/workflows/release.yml` (using
+`scripts/package_release.py`), then verify their copies against
+`branding-manifest.json`, so a digest that disagrees with the file is a
+supply-chain break for them, not just a red test here.
 
 ## Working alongside Hive
 

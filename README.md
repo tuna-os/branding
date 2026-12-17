@@ -45,8 +45,7 @@ Never post account credentials or API keys in issues or pull requests.
 
 - Emoji marks have a 128×128 viewBox. Scale them freely.
 - Wordmarks have a wide viewBox. Scale them by height.
-- Consumers should pin a commit or release from
-  this repository and verify copied files against `branding-manifest.json`.
+- Consumers should pin a tagged release and its SHA-256 digest, then verify copied files against `branding-manifest.json`.
   Use `scripts/branding_manifest.py verify` for this check. It needs only the
   Python standard library, so a consumer can vendor it. A copy passes as
   `exact` when its bytes match, or as `canonical` when only comments, the XML
@@ -60,6 +59,47 @@ Never post account credentials or API keys in issues or pull requests.
 `schema_version` covers the manifest format, while each value binds an asset
 name to its SHA-256 digest. Consumers can reject missing, extra, or modified
 assets before they package an installer.
+
+## Releases and consumer pinning
+
+`tuna-os/branding` tags releases independently with SemVer (`v0.1.0`, `v0.2.0`).
+Brand assets change on their own schedule, separate from core `tunaos` image releases.
+
+When a maintainer pushes a `v*` tag, `.github/workflows/release.yml` runs the contract tests.
+The workflow then publishes two assets on the GitHub Release:
+
+- `tunaos-branding-<tag>.tar.gz`: release archive with `marks/`, `wordmarks/`, `app-icon/`, `branding-manifest.json`, `scripts/branding_manifest.py`, `LICENSE`, `NOTICE`, and `README.md`.
+- `tunaos-branding-<tag>.tar.gz.sha256`: SHA-256 digest for the release archive.
+
+### How consumers pin a tag and digest
+
+Consumers such as `tuna-os/fisherman` and `tuna-os/tunaos` must pin a release tag and its tarball SHA-256 digest.
+Do not track `main` or an unversioned branch tip.
+
+1. Pick a release tag (for example, `v0.1.0`) and record its digest from `tunaos-branding-<tag>.tar.gz.sha256`.
+2. Download the archive and verify its SHA-256 digest before you extract it:
+
+   ```bash
+   TAG=v0.1.0
+   EXPECTED_SHA256="<64-hex-digest-from-release>"
+   curl -fsSLO "https://github.com/tuna-os/branding/releases/download/${TAG}/tunaos-branding-${TAG}.tar.gz"
+   printf '%s  %s\n' "$EXPECTED_SHA256" "tunaos-branding-${TAG}.tar.gz" | sha256sum --check --strict
+   tar -xzf "tunaos-branding-${TAG}.tar.gz"
+   ```
+
+3. Verify copied SVGs against `branding-manifest.json`:
+
+   ```bash
+   python3 "tunaos-branding-${TAG}/scripts/branding_manifest.py" verify \
+       --manifest "tunaos-branding-${TAG}/branding-manifest.json" \
+       marks/tunaos.svg=data/images/tunaos.svg
+   ```
+
+4. Verify copied `app-icon/` binaries (`png/`, `fish.ico`, `fish.icns`) against `app-icon/SHA256SUMS`.
+5. Update your pinned tag, recorded SHA-256 digest, and vendored assets in one commit.
+
+For `tuna-os/fisherman` (`data/images/`), update the recorded tag, tarball SHA-256 digest, and vendored SVGs together.
+For `tuna-os/tunaos` and sibling builds, pin the same tag and digest when you fetch or refresh brand assets.
 
 ## Application icon
 

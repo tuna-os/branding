@@ -139,6 +139,16 @@ Use a short, prefixed branch name that describes the change (e.g. `fix/`,
 `docs/`, `feat/`, `chore/`), matching the convention used across `tuna-os`
 repositories, and reference any issue the PR addresses.
 
+## Cutting a release
+
+`tuna-os/branding` uses independent SemVer tags (`v0.1.0`, `v0.2.0`).
+
+1. Run `python3 -m unittest discover -s tests` and `ruff check .` on `main`.
+2. Create and push a signed tag (`git tag -s v0.1.0 -m "v0.1.0"` and `git push origin v0.1.0`).
+3. `.github/workflows/release.yml` builds `tunaos-branding-<tag>.tar.gz` and `.sha256`, then publishes the GitHub Release.
+4. To test the release archive locally before a tag push, run `python3 scripts/package_release.py --tag v0.1.0 --output-dir dist`.
+5. To publish an existing tag manually, dispatch `.github/workflows/release.yml` with the tag input.
+
 ## Reporting issues
 
 Open an issue in this repository. For anything security-related, use the
