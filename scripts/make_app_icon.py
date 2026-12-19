@@ -52,6 +52,16 @@ def symbolic(font_path):
     )
 
 
+def write_sums(out):
+    """Write out/SHA256SUMS listing every other file under out, recursively."""
+    sums = [
+        f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(out).as_posix()}"
+        for p in sorted(out.rglob("*"))
+        if p.is_file() and p.name != "SHA256SUMS"
+    ]
+    (out / "SHA256SUMS").write_text("\n".join(sums) + "\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--svg", required=True, type=Path)
@@ -81,12 +91,7 @@ def main():
     big.save(
         OUT / "fish.icns", sizes=[(16, 16), (32, 32), (64, 64), (128, 128), (256, 256), (512, 512)]
     )
-    sums = [
-        f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(OUT)}"
-        for p in sorted(OUT.rglob("*"))
-        if p.is_file() and p.name != "SHA256SUMS"
-    ]
-    (OUT / "SHA256SUMS").write_text("\n".join(sums) + "\n")
+    write_sums(OUT)
 
 
 if __name__ == "__main__":
