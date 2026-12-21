@@ -118,7 +118,7 @@ def verify_copy(manifest: dict, asset: str, copy: Path) -> tuple[bool, str]:
             if has_doctype(copy):
                 return False, f"{copy} has a <!DOCTYPE> declaration"
             digest = canonical_digest(copy)
-        except (ParseError, expat.ExpatError, ValueError) as error:
+        except (ParseError, expat.ExpatError, ValueError, LookupError) as error:
             return False, f"{copy} is not parseable XML: {error}"
         if canonical[asset] == digest:
             return True, "canonical"

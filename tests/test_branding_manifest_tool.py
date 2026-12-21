@@ -113,16 +113,23 @@ class VerifyTests(unittest.TestCase):
     def test_rejects_other_asset_unknown_name_missing_and_unparseable_file(self):
         garbage = self.dir / "garbage.svg"
         garbage.write_text("not xml", encoding="utf-8")
+        unknown_encoding = self.dir / "unknown-encoding.svg"
+        unknown_encoding.write_bytes(
+            b'<?xml version="1.0" encoding="unknown-enc"?><svg/>'
+        )
         cases = {
             "other asset": ("marks/marlin.svg", ROOT / "marks/tunaos.svg"),
             "unknown asset": ("marks/nope.svg", ROOT / "marks/tunaos.svg"),
             "missing file": ("marks/tunaos.svg", self.dir / "missing.svg"),
             "unparseable": ("marks/tunaos.svg", garbage),
+            "unknown encoding": ("marks/tunaos.svg", unknown_encoding),
         }
         for case, (asset, copy) in cases.items():
             with self.subTest(case=case):
-                ok, _ = tool.verify_copy(self.manifest, asset, copy)
+                ok, detail = tool.verify_copy(self.manifest, asset, copy)
                 self.assertFalse(ok)
+                if case == "unknown encoding":
+                    self.assertIn("not parseable XML", detail)
 
     def test_cli_exit_status(self):
         good = f"marks/tunaos.svg={ROOT / 'marks/tunaos.svg'}"
