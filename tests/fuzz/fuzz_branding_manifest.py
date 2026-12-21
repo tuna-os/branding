@@ -65,9 +65,6 @@ def _probe(label: str, operation, counts: Counter) -> object:
         counts["LookupError (deferred to #158)"] += 1
     except EXPECTED_ERRORS:
         counts[f"{label}: handled XML/value error"] += 1
-    except Exception as error:
-        # TODO: Record and skip unexpected exception types without changing the verifier.
-        counts[f"{label}: unexpected {type(error).__name__}"] += 1
     return SKIPPED
 
 
