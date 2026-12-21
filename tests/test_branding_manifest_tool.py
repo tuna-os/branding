@@ -3,8 +3,10 @@ import importlib.util
 import io
 import json
 import re
+import runpy
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +17,20 @@ _spec = importlib.util.spec_from_file_location(
 )
 tool = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tool)
+fuzz_harness = runpy.run_path(str(ROOT / "tests" / "fuzz" / "fuzz_branding_manifest.py"))
+
+
+class FuzzHarnessTests(unittest.TestCase):
+    def test_unexpected_probe_exception_fails_the_run(self):
+        def fail():
+            raise RuntimeError("unexpected probe failure")
+
+        with self.assertRaisesRegex(RuntimeError, "unexpected probe failure"):
+            fuzz_harness["_probe"](
+                "has_doctype",
+                fail,
+                Counter(),
+            )
 
 
 class CanonicalDigestTests(unittest.TestCase):
