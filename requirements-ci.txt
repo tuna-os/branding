@@ -1,4 +1,4 @@
 # Tools that CI installs from PyPI, each at one exact version.
 # Renovate updates the versions.
 coverage==7.18.0
-ruff==0.17.7
+ruff==0.17.8
