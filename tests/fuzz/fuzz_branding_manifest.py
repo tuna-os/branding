@@ -57,13 +57,15 @@ def mutate(data: bytes, fragments: list[bytes], rng: random.Random) -> bytes:
     return mutant
 
 
-def _probe(label: str, operation, counts: Counter) -> object:
+def _probe(
+    label: str,
+    operation,
+    counts: Counter,
+    expected_errors: tuple[type[Exception], ...] = EXPECTED_ERRORS,
+) -> object:
     try:
         return operation()
-    except LookupError:
-        # Bogus-encoding handling is tracked separately in #158; skip it here.
-        counts["LookupError (deferred to #158)"] += 1
-    except EXPECTED_ERRORS:
+    except expected_errors:
         counts[f"{label}: handled XML/value error"] += 1
     return SKIPPED
 
@@ -94,7 +96,14 @@ def run(iterations: int, seed: int) -> Counter:
         for _ in range(iterations):
             asset, source = rng.choice(sources)
             copy.write_bytes(mutate(source, fragments, rng))
-            _probe("has_doctype", lambda: tool.has_doctype(copy), counts)
+            # expat raises LookupError for a bogus encoding. has_doctype lets it
+            # through; verify_copy must catch it.
+            _probe(
+                "has_doctype",
+                lambda: tool.has_doctype(copy),
+                counts,
+                (*EXPECTED_ERRORS, LookupError),
+            )
             result = _probe(
                 "verify_copy",
                 lambda: tool.verify_copy(manifest, asset, copy),
