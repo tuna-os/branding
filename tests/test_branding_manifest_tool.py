@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = ROOT / "branding-manifest.json"
@@ -31,6 +32,19 @@ class FuzzHarnessTests(unittest.TestCase):
                 fail,
                 Counter(),
             )
+
+    def test_lookup_error_from_verify_copy_fails_the_run(self):
+        tool = fuzz_harness["tool"]
+        with mock.patch.object(tool, "verify_copy", side_effect=LookupError("escaped")):
+            with self.assertRaisesRegex(LookupError, "escaped"):
+                fuzz_harness["run"](iterations=1, seed=1)
+
+    def test_lookup_error_from_has_doctype_is_handled(self):
+        tool = fuzz_harness["tool"]
+        with mock.patch.object(tool, "has_doctype", side_effect=LookupError("bogus")):
+            with mock.patch.object(tool, "verify_copy", return_value=(False, "no")):
+                counts = fuzz_harness["run"](iterations=1, seed=1)
+        self.assertEqual(counts["has_doctype: handled XML/value error"], 1)
 
 
 class CanonicalDigestTests(unittest.TestCase):
