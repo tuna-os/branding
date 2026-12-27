@@ -109,20 +109,47 @@ def verify_copy(manifest: dict, asset: str, copy: Path) -> tuple[bool, str]:
     if asset not in exact and asset not in canonical:
         return False, "not in manifest"
     if not Path(copy).is_file():
+        if Path(copy).is_dir():
+            return False, f"{copy} is a directory, not a file"
         return False, f"{copy} does not exist"
-    if exact.get(asset) == file_digest(copy):
-        return True, "exact"
+    try:
+        if exact.get(asset) == file_digest(copy):
+            return True, "exact"
+    except OSError as error:
+        return False, f"{copy} cannot be read: {error}"
     if asset in canonical:
         try:
             # Canonical form drops the DOCTYPE, which the contract suite forbids.
             if has_doctype(copy):
                 return False, f"{copy} has a <!DOCTYPE> declaration"
             digest = canonical_digest(copy)
+        except OSError as error:
+            return False, f"{copy} cannot be read: {error}"
         except (ParseError, expat.ExpatError, ValueError, LookupError) as error:
             return False, f"{copy} is not parseable XML: {error}"
         if canonical[asset] == digest:
             return True, "canonical"
     return False, "content differs from the manifest"
+
+
+def load_manifest(path: Path) -> dict:
+    """Return the manifest in ``path``.
+
+    Raises ``ValueError`` (with a message fit to print) when the file cannot be
+    read, is not JSON, or does not have the shape ``verify_copy`` relies on.
+    """
+    try:
+        manifest = json.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError as error:
+        raise ValueError(f"cannot read manifest {path}: {error}") from error
+    except ValueError as error:  # JSONDecodeError and UnicodeDecodeError
+        raise ValueError(f"manifest {path} is not valid JSON: {error}") from error
+    if not isinstance(manifest, dict):
+        raise ValueError(f"manifest {path} is not a JSON object")
+    for key in ("assets", "canonical_assets"):
+        if not isinstance(manifest.get(key, {}), dict):
+            raise ValueError(f"manifest {path}: {key!r} is not a JSON object")
+    return manifest
 
 
 def _parse_pair(value: str) -> tuple[str, Path]:
@@ -155,7 +182,11 @@ def main(argv: list[str] | None = None) -> int:
         path.write_text(render_manifest(build_manifest(args.root)), encoding="utf-8")
         return 0
 
-    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    try:
+        manifest = load_manifest(args.manifest)
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
     failed = False
     for asset, copy in args.pairs:
         ok, detail = verify_copy(manifest, asset, copy)
