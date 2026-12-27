@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import re
 import runpy
 import tempfile
@@ -168,6 +169,99 @@ class VerifyTests(unittest.TestCase):
             self.assertEqual(tool.main(["verify", "--manifest", str(MANIFEST_PATH), good]), 0)
             self.assertEqual(tool.main(["verify", "--manifest", str(MANIFEST_PATH), good, bad]), 1)
 
+
+    def test_directory_copy_is_reported_as_a_directory(self):
+        ok, detail = tool.verify_copy(self.manifest, "marks/tunaos.svg", self.dir)
+        self.assertFalse(ok)
+        self.assertIn("directory", detail)
+        self.assertNotIn("does not exist", detail)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads any file")
+    def test_unreadable_copy_fails_instead_of_raising(self):
+        copy = self.dir / "locked.svg"
+        copy.write_bytes((ROOT / "marks/tunaos.svg").read_bytes())
+        copy.chmod(0)
+        self.addCleanup(copy.chmod, 0o644)
+        ok, detail = tool.verify_copy(self.manifest, "marks/tunaos.svg", copy)
+        self.assertFalse(ok)
+        self.assertIn("cannot be read", detail)
+
+    def test_oserror_while_reading_the_copy_fails_instead_of_raising(self):
+        for name in ("file_digest", "canonical_digest", "has_doctype"):
+            with self.subTest(step=name):
+                copy = self.dir / "copy.svg"
+                # Not byte-identical, so the canonical steps run.
+                copy.write_text("<svg/>", encoding="utf-8")
+                with mock.patch.object(tool, name, side_effect=PermissionError("denied")):
+                    ok, detail = tool.verify_copy(self.manifest, "marks/tunaos.svg", copy)
+                self.assertFalse(ok)
+                self.assertIn("cannot be read", detail)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads any file")
+    def test_cli_reports_every_pair_after_an_unreadable_copy(self):
+        locked = self.dir / "locked.svg"
+        locked.write_bytes((ROOT / "marks/tunaos.svg").read_bytes())
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o644)
+        good = ROOT / "marks/tunaos.svg"
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            status = tool.main(
+                [
+                    "verify", "--manifest", str(MANIFEST_PATH),
+                    f"marks/tunaos.svg={locked}", f"marks/tunaos.svg={self.dir}",
+                    f"marks/tunaos.svg={good}",
+                ]
+            )
+        self.assertEqual(status, 1)
+        lines = out.getvalue().splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(lines[0].startswith("FAIL: "))
+        self.assertTrue(lines[1].startswith("FAIL: "))
+        self.assertTrue(lines[2].startswith("ok: "))
+
+    def verify_cli(self, manifest_arg):
+        err = io.StringIO()
+        out = io.StringIO()
+        pair = f"marks/tunaos.svg={ROOT / 'marks/tunaos.svg'}"
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = tool.main(["verify", "--manifest", str(manifest_arg), pair])
+        return status, out.getvalue(), err.getvalue()
+
+    def test_cli_rejects_a_missing_manifest(self):
+        status, out, err = self.verify_cli(self.dir / "nonexistent.json")
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertTrue(err.startswith("error: "))
+        self.assertNotIn("Traceback", err)
+
+    def test_cli_rejects_a_directory_as_manifest(self):
+        status, _, err = self.verify_cli(self.dir)
+        self.assertEqual(status, 2)
+        self.assertTrue(err.startswith("error: "))
+
+    def test_cli_rejects_an_invalid_manifest(self):
+        valid = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        cases = {
+            "not json": "garbage",
+            "not utf-8": b"\xff\xfe{}",
+            "not an object": "[]",
+            "assets is a list": json.dumps({**valid, "assets": []}),
+            "assets is null": json.dumps({**valid, "assets": None}),
+            "canonical_assets is a string": json.dumps({**valid, "canonical_assets": "x"}),
+        }
+        for case, content in cases.items():
+            with self.subTest(case=case):
+                path = self.dir / "manifest.json"
+                if isinstance(content, bytes):
+                    path.write_bytes(content)
+                else:
+                    path.write_text(content, encoding="utf-8")
+                status, out, err = self.verify_cli(path)
+                self.assertEqual(status, 2)
+                self.assertEqual(out, "")
+                self.assertTrue(err.startswith("error: "), err)
+                self.assertNotIn("Traceback", err)
 
     def test_cli_rejects_a_pair_without_asset_or_file(self):
         for pair in ("marks/tunaos.svg", "=file.svg", "marks/tunaos.svg="):
