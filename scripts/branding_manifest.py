@@ -81,16 +81,47 @@ def asset_names(root: Path = ROOT) -> list[str]:
     )
 
 
+class _ManifestBuildError(ValueError):
+    """Error raised while building a manifest, carrying the failing path."""
+
+    def __init__(self, path: Path, reason: object) -> None:
+        self.path = path
+        self.reason = reason
+        super().__init__(f"{path}: {reason}")
+
+
+def _asset_digests(path: Path) -> tuple[str, str]:
+    try:
+        exact = file_digest(path)
+        doctype = has_doctype(path)
+        canonical = "" if doctype else canonical_digest(path)
+    except (OSError, ParseError, expat.ExpatError, ValueError, LookupError) as error:
+        raise _ManifestBuildError(path, error) from error
+    if doctype:
+        raise _ManifestBuildError(path, "has a <!DOCTYPE> declaration")
+    return exact, canonical
+
+
 def build_manifest(root: Path = ROOT) -> dict:
     """Return the manifest for the assets under ``root``.
 
     ``schema_version``, ``source`` and any other top-level keys are kept from
     the existing manifest; only the two digest maps are recomputed.
     """
-    manifest = json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8"))
-    names = asset_names(root)
-    manifest["assets"] = {name: file_digest(root / name) for name in names}
-    manifest["canonical_assets"] = {name: canonical_digest(root / name) for name in names}
+    manifest_path = root / MANIFEST_NAME
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise _ManifestBuildError(manifest_path, error) from error
+    if not isinstance(manifest, dict):
+        raise _ManifestBuildError(manifest_path, "manifest is not a JSON object")
+
+    assets: dict[str, str] = {}
+    canonical_assets: dict[str, str] = {}
+    for name in asset_names(root):
+        assets[name], canonical_assets[name] = _asset_digests(root / name)
+    manifest["assets"] = assets
+    manifest["canonical_assets"] = canonical_assets
     return manifest
 
 
@@ -179,7 +210,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "update":
         path = args.root / MANIFEST_NAME
-        path.write_text(render_manifest(build_manifest(args.root)), encoding="utf-8")
+        try:
+            rendered = render_manifest(build_manifest(args.root))
+            path.write_text(rendered, encoding="utf-8")
+        except _ManifestBuildError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 2
+        except (OSError, ParseError, expat.ExpatError, ValueError, LookupError) as error:
+            print(f"error: {path}: {error}", file=sys.stderr)
+            return 2
         return 0
 
     try:
