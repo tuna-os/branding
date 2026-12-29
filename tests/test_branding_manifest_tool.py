@@ -6,6 +6,7 @@ import os
 import re
 import runpy
 import tempfile
+import time
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -142,6 +143,44 @@ class VerifyTests(unittest.TestCase):
                 ok, detail = tool.verify_copy(self.manifest, "marks/tunaos.svg", copy)
                 self.assertFalse(ok)
                 self.assertIn("DOCTYPE", detail)
+
+    def test_rejects_deeply_nested_copy_quickly(self):
+        copy = self.dir / "deep.svg"
+        copy.write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg">'
+            + "<g>" * 100_000 + "</g>" * 100_000 + "</svg>",
+            encoding="utf-8",
+        )
+        # Fail fast on a regression: canonicalizing this file takes minutes.
+        with mock.patch.object(tool, "canonicalize", side_effect=AssertionError("reached")):
+            ok, detail = tool.verify_copy(self.manifest, "marks/albacore.svg", copy)
+        self.assertFalse(ok)
+        self.assertIn("too large or too deeply nested", detail)
+
+        started = time.monotonic()
+        tool.verify_copy(self.manifest, "marks/albacore.svg", copy)
+        self.assertLess(time.monotonic() - started, 2)
+
+    def test_rejects_copy_with_too_many_namespace_declarations(self):
+        # canonicalize() also takes quadratic time in the number of these.
+        copy = self.dir / "namespaces.svg"
+        copy.write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg"'
+            + "".join(f' xmlns:p{i}="u{i}" p{i}:a=""' for i in range(25_000))
+            + "/>",
+            encoding="utf-8",
+        )
+        with mock.patch.object(tool, "canonicalize", side_effect=AssertionError("reached")):
+            ok, detail = tool.verify_copy(self.manifest, "marks/tunaos.svg", copy)
+        self.assertFalse(ok)
+        self.assertIn("too many namespace declarations", detail)
+
+    def test_rejects_oversized_copy(self):
+        copy = self.dir / "big.svg"
+        copy.write_text("<svg>" + " " * (1024 * 1024) + "</svg>", encoding="utf-8")
+        ok, detail = tool.verify_copy(self.manifest, "marks/tunaos.svg", copy)
+        self.assertFalse(ok)
+        self.assertIn("too large or too deeply nested", detail)
 
     def test_rejects_other_asset_unknown_name_missing_and_unparseable_file(self):
         garbage = self.dir / "garbage.svg"
