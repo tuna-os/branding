@@ -10,6 +10,8 @@ import unittest
 from collections import Counter
 from pathlib import Path
 from unittest import mock
+from xml.etree.ElementTree import ParseError
+from xml.parsers import expat
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = ROOT / "branding-manifest.json"
@@ -295,6 +297,13 @@ class UpdateCommandTests(unittest.TestCase):
         self.assertEqual(tool.main(["update", "--root", str(self.root)]), 0)
         return json.loads((self.root / tool.MANIFEST_NAME).read_text(encoding="utf-8"))
 
+    def update_cli(self):
+        err = io.StringIO()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = tool.main(["update", "--root", str(self.root)])
+        return status, out.getvalue(), err.getvalue()
+
     def test_update_writes_a_digest_for_every_asset(self):
         manifest = self.update()
         names = {"marks/a.svg", "wordmarks/a.svg"}
@@ -308,6 +317,111 @@ class UpdateCommandTests(unittest.TestCase):
             self.SVG.replace('width="1"', 'width="2"'), encoding="utf-8"
         )
         self.assertNotEqual(self.update()["assets"]["marks/a.svg"], before)
+
+    def test_update_rejects_malformed_svg_and_leaves_manifest_unchanged(self):
+        manifest_path = self.root / tool.MANIFEST_NAME
+        before = manifest_path.read_bytes()
+        (self.root / "marks" / "bad.svg").write_text("<svg", encoding="utf-8")
+
+        status, out, err = self.update_cli()
+
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertTrue(err.startswith("error: "), err)
+        self.assertIn("bad.svg", err)
+        self.assertNotIn("Traceback", err)
+        self.assertEqual(manifest_path.read_bytes(), before)
+
+    def test_update_rejects_doctype_svg_and_leaves_manifest_unchanged(self):
+        manifest_path = self.root / tool.MANIFEST_NAME
+        before = manifest_path.read_bytes()
+        doctypes = (
+            '<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"/>',
+            '<!DOCTYPE svg SYSTEM "https://example.invalid/a.dtd">'
+            '<svg xmlns="http://www.w3.org/2000/svg"/>',
+        )
+        for content in doctypes:
+            with self.subTest(content=content):
+                (self.root / "marks" / "bad.svg").write_text(content, encoding="utf-8")
+
+                status, out, err = self.update_cli()
+
+                self.assertEqual(status, 2)
+                self.assertEqual(out, "")
+                self.assertTrue(err.startswith("error: "), err)
+                self.assertIn("bad.svg", err)
+                self.assertIn("DOCTYPE", err)
+                self.assertEqual(manifest_path.read_bytes(), before)
+
+    def test_update_rejects_missing_manifest(self):
+        manifest_path = self.root / tool.MANIFEST_NAME
+        manifest_path.unlink()
+
+        status, out, err = self.update_cli()
+
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertTrue(err.startswith("error: "), err)
+        self.assertIn(tool.MANIFEST_NAME, err)
+        self.assertNotIn("Traceback", err)
+        self.assertFalse(manifest_path.exists())
+
+    def test_update_rejects_invalid_manifest_and_leaves_bytes_unchanged(self):
+        manifest_path = self.root / tool.MANIFEST_NAME
+        for case, content in (
+            ("not json", "garbage"),
+            ("not utf-8", b"\xff\xfe{}"),
+            ("not an object", "[]"),
+        ):
+            with self.subTest(case=case):
+                if isinstance(content, bytes):
+                    manifest_path.write_bytes(content)
+                else:
+                    manifest_path.write_text(content, encoding="utf-8")
+                before = manifest_path.read_bytes()
+
+                status, out, err = self.update_cli()
+
+                self.assertEqual(status, 2)
+                self.assertEqual(out, "")
+                self.assertTrue(err.startswith("error: "), err)
+                self.assertIn(tool.MANIFEST_NAME, err)
+                self.assertEqual(manifest_path.read_bytes(), before)
+
+    def test_update_rejects_unknown_encoding_svg_and_leaves_manifest_unchanged(self):
+        manifest_path = self.root / tool.MANIFEST_NAME
+        before = manifest_path.read_bytes()
+        (self.root / "marks" / "bad.svg").write_bytes(
+            b'<?xml version="1.0" encoding="unknown-enc"?><svg/>'
+        )
+
+        status, out, err = self.update_cli()
+
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertTrue(err.startswith("error: "), err)
+        self.assertIn("bad.svg", err)
+        self.assertEqual(manifest_path.read_bytes(), before)
+
+    def test_update_handles_expected_errors_without_writing_manifest(self):
+        manifest_path = self.root / tool.MANIFEST_NAME
+        before = manifest_path.read_bytes()
+        cases = (
+            ("file_digest", PermissionError("denied")),
+            ("has_doctype", expat.ExpatError("malformed")),
+            ("has_doctype", LookupError("unknown encoding")),
+            ("canonical_digest", ParseError("bad xml")),
+            ("build_manifest", ValueError("invalid")),
+        )
+        for target, error in cases:
+            with self.subTest(target=target, error=type(error).__name__):
+                with mock.patch.object(tool, target, side_effect=error):
+                    status, out, err = self.update_cli()
+
+                self.assertEqual(status, 2)
+                self.assertEqual(out, "")
+                self.assertTrue(err.startswith("error: "), err)
+                self.assertEqual(manifest_path.read_bytes(), before)
 
 
 class ManifestIsCurrentTests(unittest.TestCase):
