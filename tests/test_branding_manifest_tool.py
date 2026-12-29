@@ -7,6 +7,7 @@ import re
 import runpy
 import tempfile
 import time
+import tracemalloc
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -174,6 +175,56 @@ class VerifyTests(unittest.TestCase):
             ok, detail = tool.verify_copy(self.manifest, "marks/tunaos.svg", copy)
         self.assertFalse(ok)
         self.assertIn("too many namespace declarations", detail)
+
+    def assert_rejected_before_canonicalize(self, content, message):
+        copy = self.dir / "hostile.svg"
+        copy.write_text(content, encoding="utf-8")
+        self.assertLess(copy.stat().st_size, 1024 * 1024)
+        with mock.patch.object(tool, "canonicalize", side_effect=AssertionError("reached")):
+            ok, detail = tool.verify_copy(self.manifest, "marks/tunaos.svg", copy)
+        self.assertFalse(ok)
+        self.assertIn(message, detail)
+
+    def test_rejects_copy_with_a_long_namespace_uri_or_prefix(self):
+        # canonicalize() expands every name to {uri}name, and writes the prefix
+        # of every name, so either one multiplies by the number of names.
+        svg = 'xmlns="http://www.w3.org/2000/svg"'
+        uri = "u" * 500_000
+        prefix = "p" * 20_000
+        cases = {
+            "default URI": f'<svg xmlns="{uri}">' + "<g/>" * 100_000 + "</svg>",
+            "prefixed URI, elements": (
+                f'<svg xmlns:p="{uri}">' + "<p:g/>" * 50_000 + "</svg>"
+            ),
+            "prefixed URI, attributes": (
+                f'<svg {svg} xmlns:p="{uri}">' + '<g p:a=""/>' * 30_000 + "</svg>"
+            ),
+            # A short alias keeps the input small; the output uses the long one.
+            "prefix": (
+                f'<svg {svg} xmlns:{prefix}="u" xmlns:s="u">' + "<s:g/>" * 20_000 + "</svg>"
+            ),
+        }
+        for case, content in cases.items():
+            with self.subTest(case=case):
+                self.assert_rejected_before_canonicalize(content, "declaration that is too long")
+
+    def test_stops_at_a_doctype_without_parsing_the_rest(self):
+        # A DTD can add attributes and entity text to every element. The error
+        # at the end of this file shows that expat does not get that far.
+        self.assert_rejected_before_canonicalize(
+            '<!DOCTYPE svg [<!ATTLIST g a CDATA "x">]><svg><g/></mismatched>', "DOCTYPE"
+        )
+
+    def test_hashes_a_huge_copy_without_loading_it_into_memory(self):
+        copy = self.dir / "huge.svg"
+        with copy.open("wb") as stream:
+            stream.truncate(64 * 1024 * 1024)
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        ok, detail = tool.verify_copy(self.manifest, "marks/tunaos.svg", copy)
+        self.assertFalse(ok)
+        self.assertIn("too large", detail)
+        self.assertLess(tracemalloc.get_traced_memory()[1], 8 * 1024 * 1024)
 
     def test_rejects_oversized_copy(self):
         copy = self.dir / "big.svg"

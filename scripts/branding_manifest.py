@@ -42,15 +42,20 @@ MANIFEST_NAME = "branding-manifest.json"
 ASSET_DIRS = ("marks", "wordmarks")
 # Limits on a copy that is not byte-identical, far above any real asset.
 # canonicalize() takes time quadratic in the element depth and in the number of
-# namespace declarations.
+# namespace declarations. It also expands every element and attribute name with
+# its namespace URI and writes its prefix, so a long URI or prefix costs time and
+# memory once per name.
 MAX_COPY_BYTES = 1024 * 1024
 MAX_COPY_DEPTH = 100
 MAX_COPY_NAMESPACES = 100
+MAX_COPY_NAMESPACE_CHARS = 256  # each URI, and each "xmlns:prefix"
 
 
 def file_digest(path: Path) -> str:
     """Return the ``sha256:`` digest of the exact bytes of ``path``."""
-    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    # Read in chunks: a copy is hashed before its size is checked.
+    with Path(path).open("rb") as stream:
+        return "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def canonical_digest(path: Path) -> str:
@@ -71,12 +76,16 @@ def has_doctype(path: Path, limited: bool = False) -> bool:
     external identifier. A DOCTYPE with only an internal subset is not passed.
 
     With ``limited``, the same pass raises ``_LimitError`` as soon as the XML is
-    over ``MAX_COPY_DEPTH`` or ``MAX_COPY_NAMESPACES``.
+    over ``MAX_COPY_DEPTH``, ``MAX_COPY_NAMESPACES`` or
+    ``MAX_COPY_NAMESPACE_CHARS``. It also raises at the start of a DOCTYPE, so
+    that expat never applies the attribute defaults and entities of a DTD.
     """
     found = False
 
     def start_doctype(name, system, public, has_internal_subset):
         nonlocal found
+        if limited:
+            raise _LimitError("has a <!DOCTYPE> declaration")
         found = True
 
     depth = 0
@@ -87,9 +96,14 @@ def has_doctype(path: Path, limited: bool = False) -> bool:
         depth += 1
         if depth > MAX_COPY_DEPTH:
             raise _LimitError("is too large or too deeply nested")
-        namespaces += sum(key.partition(":")[0] == "xmlns" for key in attributes)
-        if namespaces > MAX_COPY_NAMESPACES:
-            raise _LimitError("has too many namespace declarations")
+        for key, value in attributes.items():
+            if key.partition(":")[0] != "xmlns":
+                continue
+            namespaces += 1
+            if namespaces > MAX_COPY_NAMESPACES:
+                raise _LimitError("has too many namespace declarations")
+            if max(len(key), len(value)) > MAX_COPY_NAMESPACE_CHARS:
+                raise _LimitError("has a namespace declaration that is too long")
 
     def end_element(name):
         nonlocal depth
@@ -184,9 +198,9 @@ def verify_copy(manifest: dict, asset: str, copy: Path) -> tuple[bool, str]:
         try:
             if Path(copy).stat().st_size > MAX_COPY_BYTES:
                 return False, f"{copy} is too large or too deeply nested"
-            # Canonical form drops the DOCTYPE, which the contract suite forbids.
-            if has_doctype(copy, limited=True):
-                return False, f"{copy} has a <!DOCTYPE> declaration"
+            # Raises on a limit, and on a DOCTYPE: canonical form drops it, and
+            # the contract suite forbids it.
+            has_doctype(copy, limited=True)
             digest = canonical_digest(copy)
         except _LimitError as error:
             return False, f"{copy} {error}"

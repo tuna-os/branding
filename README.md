@@ -51,8 +51,10 @@ Never post account credentials or API keys in issues or pull requests.
   Python standard library, so a consumer can vendor it. A copy passes as
   `exact` when its bytes match, or as `canonical` when only comments, the XML
   declaration or blank text differ.
-  A copy that is not `exact` fails if it is larger than 1 MiB or has elements
-  nested more than 100 deep, or has more than 100 namespace declarations.
+  A copy that is not `exact` fails if it has a `<!DOCTYPE>`, is larger than
+  1 MiB, nests elements more than 100 deep, has more than 100 namespace
+  declarations, or has a namespace URI or `xmlns:prefix` name longer than 256
+  characters.
 - The installer consumer is
   [`tuna-os/fisherman:data/images/`](https://github.com/tuna-os/fisherman/tree/main/data/images/).
   Update its pin and vendored assets together; do not copy an unversioned branch
