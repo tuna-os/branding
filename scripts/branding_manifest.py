@@ -162,9 +162,17 @@ def build_manifest(root: Path = ROOT) -> dict:
     if not isinstance(manifest, dict):
         raise _ManifestBuildError(manifest_path, "manifest is not a JSON object")
 
+    # An incomplete checkout or a wrong root must not empty the digest maps.
+    for directory in ASSET_DIRS:
+        if not (root / directory).is_dir():
+            raise _ManifestBuildError(root / directory, "asset directory is missing")
+    names = asset_names(root)
+    if not names:
+        raise _ManifestBuildError(root, "no SVG assets found")
+
     assets: dict[str, str] = {}
     canonical_assets: dict[str, str] = {}
-    for name in asset_names(root):
+    for name in names:
         assets[name], canonical_assets[name] = _asset_digests(root / name)
     manifest["assets"] = assets
     manifest["canonical_assets"] = canonical_assets
