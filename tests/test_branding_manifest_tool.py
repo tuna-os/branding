@@ -408,6 +408,41 @@ class UpdateCommandTests(unittest.TestCase):
         )
         self.assertNotEqual(self.update()["assets"]["marks/a.svg"], before)
 
+    def assert_update_rejected(self, message):
+        manifest_path = self.root / tool.MANIFEST_NAME
+        before = manifest_path.read_bytes()
+
+        status, out, err = self.update_cli()
+
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertTrue(err.startswith("error: "), err)
+        self.assertIn(message, err)
+        self.assertNotIn("Traceback", err)
+        self.assertEqual(manifest_path.read_bytes(), before)
+
+    def test_update_rejects_missing_asset_directory_and_leaves_manifest_unchanged(self):
+        self.update()
+        for directory in tool.ASSET_DIRS:
+            with self.subTest(directory=directory):
+                moved = self.root / f"{directory}.moved"
+                (self.root / directory).rename(moved)
+                self.assert_update_rejected(f"{directory}: asset directory is missing")
+                moved.rename(self.root / directory)
+
+    def test_update_rejects_checkout_without_svgs_and_leaves_manifest_unchanged(self):
+        self.update()
+        for directory in tool.ASSET_DIRS:
+            (self.root / directory / "a.svg").unlink()
+        self.assert_update_rejected("no SVG assets found")
+
+    def test_update_removes_the_entry_of_a_deleted_mark(self):
+        self.update()
+        (self.root / "marks" / "a.svg").unlink()
+        manifest = self.update()
+        self.assertEqual(set(manifest["assets"]), {"wordmarks/a.svg"})
+        self.assertEqual(set(manifest["canonical_assets"]), {"wordmarks/a.svg"})
+
     def test_update_rejects_malformed_svg_and_leaves_manifest_unchanged(self):
         manifest_path = self.root / tool.MANIFEST_NAME
         before = manifest_path.read_bytes()
