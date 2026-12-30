@@ -47,6 +47,20 @@ class CoverageGateTests(unittest.TestCase):
             f"coverage==<version> pin missing from {REQUIREMENTS_PATH}",
         )
 
+    def test_requirements_ci_pins_fonttools(self):
+        lines = REQUIREMENTS_PATH.read_text(encoding="utf-8").splitlines()
+        self.assertTrue(
+            any(re.fullmatch(r"fonttools==\d+(?:\.\d+)+", line.strip()) for line in lines),
+            f"fonttools==<version> pin missing from {REQUIREMENTS_PATH}",
+        )
+
+    def test_ci_installs_requirements_before_contract_tests(self):
+        workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        install = workflow.find("pip install --quiet -r requirements-ci.txt")
+        tests = workflow.find("unittest discover")
+        self.assertNotEqual(install, -1)
+        self.assertLess(install, tests)
+
     def test_actions_lock_tracks_coverage_gate_workflow(self):
         workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
         uses = re.findall(r"^\s*-?\s*uses:\s*(\S+)", workflow, flags=re.MULTILINE)
