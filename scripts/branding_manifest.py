@@ -157,7 +157,7 @@ def build_manifest(root: Path = ROOT) -> dict:
     manifest_path = root / MANIFEST_NAME
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         raise _ManifestBuildError(manifest_path, error) from error
     if not isinstance(manifest, dict):
         raise _ManifestBuildError(manifest_path, "manifest is not a JSON object")
@@ -231,7 +231,8 @@ def load_manifest(path: Path) -> dict:
         manifest = json.loads(Path(path).read_text(encoding="utf-8"))
     except OSError as error:
         raise ValueError(f"cannot read manifest {path}: {error}") from error
-    except ValueError as error:  # JSONDecodeError and UnicodeDecodeError
+    # JSONDecodeError, UnicodeDecodeError, and RecursionError for deep nesting.
+    except (ValueError, RecursionError) as error:
         raise ValueError(f"manifest {path} is not valid JSON: {error}") from error
     if not isinstance(manifest, dict):
         raise ValueError(f"manifest {path} is not a JSON object")

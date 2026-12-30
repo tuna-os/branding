@@ -355,6 +355,15 @@ class VerifyTests(unittest.TestCase):
                 self.assertTrue(err.startswith("error: "), err)
                 self.assertNotIn("Traceback", err)
 
+    def test_cli_rejects_a_deeply_nested_manifest(self):
+        path = self.dir / "manifest.json"
+        path.write_text("[" * 200_000, encoding="utf-8")
+        status, out, err = self.verify_cli(path)
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertTrue(err.startswith("error: "), err)
+        self.assertNotIn("Traceback", err)
+
     def test_cli_rejects_a_pair_without_asset_or_file(self):
         for pair in ("marks/tunaos.svg", "=file.svg", "marks/tunaos.svg="):
             with self.subTest(pair=pair):
@@ -512,6 +521,20 @@ class UpdateCommandTests(unittest.TestCase):
                 self.assertTrue(err.startswith("error: "), err)
                 self.assertIn(tool.MANIFEST_NAME, err)
                 self.assertEqual(manifest_path.read_bytes(), before)
+
+    def test_update_rejects_a_deeply_nested_manifest(self):
+        manifest_path = self.root / tool.MANIFEST_NAME
+        manifest_path.write_text("[" * 200_000, encoding="utf-8")
+        before = manifest_path.read_bytes()
+
+        status, out, err = self.update_cli()
+
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertTrue(err.startswith("error: "), err)
+        self.assertIn(tool.MANIFEST_NAME, err)
+        self.assertNotIn("Traceback", err)
+        self.assertEqual(manifest_path.read_bytes(), before)
 
     def test_update_rejects_unknown_encoding_svg_and_leaves_manifest_unchanged(self):
         manifest_path = self.root / tool.MANIFEST_NAME
