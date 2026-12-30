@@ -22,14 +22,19 @@ except ImportError:
     HAVE_FONTTOOLS = False
 
 
-def build_font(path):
+TRIANGLE = ((100, 0), (100, 800), (500, 400))
+# No mirror symmetry top to bottom, and it starts below the baseline.
+RIGHT_TRIANGLE = ((100, -100), (100, 700), (500, -100))
+
+
+def build_font(path, points=TRIANGLE):
     from fontTools.fontBuilder import FontBuilder
     from fontTools.pens.ttGlyphPen import TTGlyphPen
 
     pen = TTGlyphPen(None)
-    pen.moveTo((100, 0))
-    pen.lineTo((100, 800))
-    pen.lineTo((500, 400))
+    pen.moveTo(points[0])
+    for point in points[1:]:
+        pen.lineTo(point)
     pen.closePath()
     glyph = pen.glyph()
     fb = FontBuilder(1000, isTTF=True)
@@ -44,18 +49,40 @@ def build_font(path):
     fb.save(path)
 
 
+def render_symbolic(points):
+    with tempfile.TemporaryDirectory() as tmp:
+        font = Path(tmp) / "t.ttf"
+        build_font(font, points)
+        return make_app_icon.symbolic(font)
+
+
+def path_points(svg):
+    """Return the on-curve points of the only path in svg."""
+    from fontTools.pens.recordingPen import RecordingPen
+    from fontTools.svgLib.path import parse_path
+
+    pen = RecordingPen()
+    parse_path(ElementTree.fromstring(svg.encode())[0].get("d"), pen)
+    return {point for _, args in pen.value for point in args}
+
+
+@unittest.skipUnless(HAVE_FONTTOOLS, "fontTools not installed")
 class SymbolicTests(unittest.TestCase):
-    @unittest.skipUnless(HAVE_FONTTOOLS, "fontTools not installed")
     def test_symbolic_is_allowlisted_svg_with_viewbox(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            font = Path(tmp) / "t.ttf"
-            build_font(font)
-            svg = make_app_icon.symbolic(font)
+        svg = render_symbolic(TRIANGLE)
         self.assertEqual(svg_allowlist_problems(svg), [])
         root = ElementTree.fromstring(svg.encode())
         self.assertEqual(root.get("viewBox"), "0 0 16 16")
         d = root[0].get("d")
         self.assertTrue(d and d.startswith("M"))
+
+    def test_symbolic_scales_longest_side_to_14_and_centres(self):
+        xs, ys = zip(*path_points(render_symbolic(TRIANGLE)))
+        self.assertEqual((min(xs), max(xs), min(ys), max(ys)), (4.5, 11.5, 1, 15))
+
+    def test_symbolic_inverts_y_axis(self):
+        points = path_points(render_symbolic(RIGHT_TRIANGLE))
+        self.assertEqual(points, {(4.5, 15), (4.5, 1), (11.5, 15)})
 
 
 class WriteSumsTests(unittest.TestCase):

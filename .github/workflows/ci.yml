@@ -26,6 +26,9 @@ jobs:
         with:
           python-version: '3.15'
 
+      - name: Install CI tools
+        run: python3 -m pip install --quiet -r requirements-ci.txt
+
       # The contract suite: every SVG in marks/ and wordmarks/ is pinned by
       # sha256 in branding-manifest.json, parses as SVG, and carries no
       # external references. Emoji marks have a 128x128 viewBox. Consumers copy these files and verify them
@@ -40,9 +43,7 @@ jobs:
         run: python3 -m unittest discover -s tests -v
 
       - name: Lint
-        run: |
-          python3 -m pip install --quiet -r requirements-ci.txt
-          ruff check .
+        run: ruff check .
 
   # Sole required branch-protection check. Add every mandatory job to needs.
   required-checks:
