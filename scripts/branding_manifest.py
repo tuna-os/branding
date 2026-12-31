@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import stat
 import sys
 from pathlib import Path
 from xml.etree.ElementTree import ParseError, canonicalize
@@ -193,10 +194,17 @@ def verify_copy(manifest: dict, asset: str, copy: Path) -> tuple[bool, str]:
     canonical = manifest.get("canonical_assets", {})
     if asset not in exact and asset not in canonical:
         return False, "not in manifest"
-    if not Path(copy).is_file():
-        if Path(copy).is_dir():
-            return False, f"{copy} is a directory, not a file"
+    # Not is_file(): it hides a PermissionError from Python 3.14 and raises it before.
+    try:
+        mode = Path(copy).stat().st_mode
+    except (FileNotFoundError, NotADirectoryError, ValueError):
         return False, f"{copy} does not exist"
+    except OSError as error:
+        return False, f"{copy} cannot be read: {error}"
+    if stat.S_ISDIR(mode):
+        return False, f"{copy} is a directory, not a file"
+    if not stat.S_ISREG(mode):
+        return False, f"{copy} is not a regular file"
     try:
         if exact.get(asset) == file_digest(copy):
             return True, "exact"
