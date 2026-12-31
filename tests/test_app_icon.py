@@ -11,12 +11,90 @@ from test_branding import svg_allowlist_problems
 ROOT = Path(__file__).resolve().parents[1]
 ICON = ROOT / "app-icon"
 SIZES = (16, 22, 24, 32, 48, 64, 96, 128, 192, 256, 512)
+# ICNS chunk type to the pixel size of its PNG.
+ICNS_SIZES = {
+    b"ic07": 128,
+    b"ic08": 256,
+    b"ic09": 512,
+    b"ic10": 1024,
+    b"ic11": 32,
+    b"ic12": 64,
+    b"ic13": 256,
+    b"ic14": 512,
+}
 
 _spec = importlib.util.spec_from_file_location(
     "branding_manifest", ROOT / "scripts" / "branding_manifest.py"
 )
 manifest_tool = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(manifest_tool)
+
+_spec = importlib.util.spec_from_file_location(
+    "make_app_icon", ROOT / "scripts" / "make_app_icon.py"
+)
+make_app_icon = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(make_app_icon)
+
+
+def png_size(data):
+    """(width, height) from the IHDR of a PNG, or None if data is not one."""
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        return None
+    return struct.unpack(">II", data[16:24])
+
+
+def ico_problems(data):
+    if len(data) < 6 or data[:4] != b"\x00\x00\x01\x00":
+        return ["not an ICO"]
+    count = struct.unpack_from("<H", data, 4)[0]
+    if len(data) < 6 + 16 * count:
+        return ["directory is truncated"]
+    problems, sizes = [], []
+    for i in range(count):
+        width, height, *_, length, offset = struct.unpack_from("<BBBBHHII", data, 6 + 16 * i)
+        size = (width or 256, height or 256)
+        sizes.append(size)
+        if not length or offset + length > len(data):
+            problems.append(f"entry {i}: payload is empty or out of bounds")
+        elif png_size(data[offset : offset + length]) != size:
+            problems.append(f"entry {i}: payload is not a PNG of size {size}")
+    if sorted(sizes) != [(s, s) for s in sorted(make_app_icon.ICO_SIZES)]:
+        problems.append(f"wrong entry sizes: {sizes}")
+    return problems
+
+
+def icns_problems(data):
+    if len(data) < 8 or data[:4] != b"icns":
+        return ["not an ICNS"]
+    if struct.unpack_from(">I", data, 4)[0] != len(data):
+        return ["header length is not the file size"]
+    problems, seen, offset = [], set(), 8
+    while offset < len(data):
+        if len(data) - offset < 8:
+            return problems + ["trailing bytes after the last chunk"]
+        kind, length = struct.unpack_from(">4sI", data, offset)
+        if length < 8 or offset + length > len(data):
+            return problems + [f"chunk {kind} has a bad length"]
+        seen.add(kind)
+        size = ICNS_SIZES.get(kind)
+        if size and png_size(data[offset + 8 : offset + length]) != (size, size):
+            problems.append(f"chunk {kind} is not a PNG of size {size}")
+        offset += length
+    if missing := ICNS_SIZES.keys() - seen:
+        problems.append(f"missing chunks: {sorted(missing)}")
+    return problems
+
+
+def make_ico(entries):
+    """ICO bytes for (size, payload) pairs."""
+    head = struct.pack("<HHH", 0, 1, len(entries))
+    offset = len(head) + 16 * len(entries)
+    body = b""
+    for size, payload in entries:
+        side = size % 256
+        head += struct.pack("<BBBBHHII", side, side, 0, 0, 1, 32, len(payload), offset + len(body))
+        body += payload
+    return head + body
 
 
 class AppIconTests(unittest.TestCase):
@@ -60,11 +138,30 @@ class AppIconTests(unittest.TestCase):
             self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
             self.assertEqual(struct.unpack(">II", data[16:24]), (size, size))
 
-    def test_ico_and_icns_headers(self):
-        ico = (ICON / "fish.ico").read_bytes()
-        self.assertEqual(ico[:4], b"\x00\x00\x01\x00")
-        self.assertGreaterEqual(struct.unpack("<H", ico[4:6])[0], 6)
-        self.assertEqual((ICON / "fish.icns").read_bytes()[:4], b"icns")
+    def test_ico_and_icns_contents(self):
+        self.assertEqual(ico_problems((ICON / "fish.ico").read_bytes()), [])
+        self.assertEqual(icns_problems((ICON / "fish.icns").read_bytes()), [])
+
+    def test_ico_rejects_duplicate_empty_entries(self):
+        self.assertNotEqual(ico_problems(make_ico([(16, b"")] * 6)), [])
+
+    def test_ico_rejects_a_missing_size(self):
+        png = {s: (ICON / f"png/fish-{s}.png").read_bytes() for s in make_app_icon.ICO_SIZES}
+        self.assertEqual(ico_problems(make_ico(list(png.items()))), [])
+        for missing in png:
+            with self.subTest(missing=missing):
+                rest = [(s, data) for s, data in png.items() if s != missing]
+                self.assertNotEqual(ico_problems(make_ico(rest)), [])
+
+    def test_icns_rejects_a_bare_magic(self):
+        self.assertNotEqual(icns_problems(b"icns"), [])
+
+    def test_icns_rejects_a_truncated_file(self):
+        data = (ICON / "fish.icns").read_bytes()
+        cut = data[: len(data) // 2]
+        self.assertNotEqual(icns_problems(cut), [])
+        # A corrected header length must not hide the cut chunk.
+        self.assertNotEqual(icns_problems(cut[:4] + struct.pack(">I", len(cut)) + cut[8:]), [])
 
     def test_colour_icon_is_the_master_mark(self):
         # fish.svg comes from noto-emoji, marks/tunaos.svg from the tunaOS
