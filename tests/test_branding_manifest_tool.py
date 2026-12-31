@@ -312,6 +312,51 @@ class VerifyTests(unittest.TestCase):
         self.assertTrue(lines[1].startswith("FAIL: "))
         self.assertTrue(lines[2].startswith("ok: "))
 
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads any file")
+    def test_copy_in_an_unsearchable_directory_is_not_reported_as_missing(self):
+        locked = self.dir / "locked"
+        locked.mkdir()
+        copy = locked / "tunaos.svg"
+        copy.write_bytes((ROOT / "marks/tunaos.svg").read_bytes())
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o755)
+
+        ok, detail = tool.verify_copy(self.manifest, "marks/tunaos.svg", copy)
+        self.assertFalse(ok)
+        self.assertIn("cannot be read", detail)
+        self.assertNotIn("does not exist", detail)
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            status = tool.main(
+                [
+                    "verify", "--manifest", str(MANIFEST_PATH),
+                    f"marks/tunaos.svg={copy}",
+                    f"marks/tunaos.svg={ROOT / 'marks/tunaos.svg'}",
+                ]
+            )
+        self.assertEqual(status, 1)
+        lines = out.getvalue().splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].startswith("FAIL: "))
+        self.assertTrue(lines[1].startswith("ok: "))
+
+    def test_path_below_a_file_is_reported_as_missing(self):
+        parent = self.dir / "file"
+        parent.write_bytes(b"")
+        ok, detail = tool.verify_copy(self.manifest, "marks/tunaos.svg", parent / "copy.svg")
+        self.assertFalse(ok)
+        self.assertIn("does not exist", detail)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs FIFOs")
+    def test_fifo_copy_is_rejected_without_being_opened(self):
+        fifo = self.dir / "fifo.svg"
+        os.mkfifo(fifo)
+        with mock.patch.object(tool, "file_digest", side_effect=AssertionError("opened")):
+            ok, detail = tool.verify_copy(self.manifest, "marks/tunaos.svg", fifo)
+        self.assertFalse(ok)
+        self.assertIn("is not a regular file", detail)
+
     def verify_cli(self, manifest_arg):
         err = io.StringIO()
         out = io.StringIO()
