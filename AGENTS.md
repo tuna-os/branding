@@ -63,9 +63,11 @@ ruff check .                               # py311, line-length 100, E/F/I
 > contract suite or lint job did not succeed. Still run the suite locally
 > before opening a PR — CI catching a broken digest costs you a round trip.
 
-One other workflow also gates pull requests, see
+Two other workflows also gate pull requests, see
 [`CONTRIBUTING.md`](CONTRIBUTING.md#other-checks-on-a-pull-request):
-`actions-security.yml` (`actions.lock` verify + zizmor, every PR).
+`actions-security.yml` (`actions.lock` verify + zizmor, every PR) and
+`coverage-gate.yml` (statement coverage of `scripts/`, every PR to `main`;
+the threshold is in `.coverage-thresholds.json`).
 
 ## Application icon
 
